@@ -8,13 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/core.css">
+<script src="assets/theme.js"></script>
 <style>
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}
-.card{display:grid;grid-template-rows:auto auto 1fr;gap:8px;padding:18px;border-radius:10px;background:var(--zone);color:var(--ink);text-decoration:none;border:1px solid transparent}
-.card:hover{border-color:var(--co)}
+.card{display:grid;grid-template-rows:auto auto 1fr;gap:8px;padding:18px;border-radius:10px;background:var(--zone);color:var(--ink);text-decoration:none;border:1px solid transparent;transition:box-shadow .15s}
+.card:hover{border-color:var(--neon);box-shadow:0 0 12px var(--glow),0 0 28px var(--glow)}
 .card h2{font-size:22px}
 .card p{margin:0;color:var(--mute);font-size:15px}
-.card code{display:block;align-self:end;background:#0a0d18;color:#e9ecf7;padding:10px 12px;border-radius:7px;font-size:13px;white-space:pre-wrap}
+.card code{display:block;align-self:end;background:var(--term);color:#dcfaf6;padding:10px 12px;border-radius:7px;font-size:13px;white-space:pre-wrap}
 .probe{display:grid;gap:10px;margin-top:16px}
 .probe div{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:12px;align-items:baseline}
 @media(max-width:600px){.probe div{grid-template-columns:minmax(0,1fr)}}
