@@ -56,7 +56,8 @@ const FF = (() => {
     for (const g of segs()) for (const i of g.querySelectorAll('input[data-dis]')) i.disabled = cond(i.dataset.dis);
     for (const e of document.querySelectorAll('[data-show]')) e.hidden = !cond(e.dataset.show);
     const r = cfg.build({ ...S });
-    $('head').textContent = r.head || '';
+    $('state').textContent = r.head || '';
+    $('state').title = r.sum || '';
     $('sum').textContent = r.sum || '';
     $('vis').innerHTML = r.vis || '';
     const txt = [], why = [];
@@ -102,7 +103,7 @@ const FF = (() => {
 
   function init(c) {
     cfg = c;
-    $('out').innerHTML = `<section class="vis" aria-label="Preview"><h2 id="head"></h2><p class="sum" id="sum"></p><div id="vis"></div></section>
+    $('out').innerHTML = `<section class="vis" aria-label="Preview"><p class="sum" id="sum"></p><div id="vis"></div></section>
 <section class="cmd" aria-label="Command"><div class="bar"><div class="seg" data-k="sh" data-o="bash:Bash|ps:PowerShell|cmd:CMD" data-v="bash"></div><button type="button" class="pri" id="copy">Copy</button></div><pre id="cmd"></pre><p class="warn" id="warn"></p></section>
 <section aria-label="Flags"><h2 style="font-size:24px;margin-bottom:8px">What each part does</h2><div class="scroll"><table><tbody id="why"></tbody></table></div></section>`;
     const f = $('f');

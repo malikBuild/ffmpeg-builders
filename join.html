@@ -6,16 +6,14 @@
 <title>Join videos</title>
 <meta name="claude:search" content="FFmpeg command builder to join several videos into one: without re-encoding when they share a format, resized to match when they don't, or with crossfade transitions. Shows the clip order and total length on a timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/iosevka-aile@5.3.1/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/iosevka-aile@5.3.1/600.css">
 <link rel="stylesheet" href="assets/core.css">
 <script src="assets/theme.js"></script>
 </head>
 <body>
-<header class="band"><div class="in">
-<a href="index.html">← All builders</a>
-<h1>Join videos</h1>
-<p>Put several clips one after another in a single file.</p>
-</div></header>
+<header><a href="index.html" title="All builders">← <span>FFmpeg</span></a><h1>Join videos</h1><p class="exp">Put several clips one after another in a single file.</p><p class="st" id="state" aria-live="polite"></p></header>
 
 <main class="band"><div class="in grid">
 <form id="f" autocomplete="off">

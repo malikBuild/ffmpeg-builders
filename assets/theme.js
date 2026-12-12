@@ -8,13 +8,13 @@
   addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('button');
     b.type = 'button'; b.id = 'theme';
-    const label = () => { b.textContent = cur() === 'dark' ? 'Light theme' : 'Dark theme'; };
+    const label = () => { const t = cur() === 'dark' ? 'Light' : 'Dark'; b.innerHTML = t + '<span> theme</span>'; b.setAttribute('aria-label', t + ' theme'); };
     b.onclick = () => {
       root.dataset.theme = cur() === 'dark' ? 'light' : 'dark';
       try { localStorage.setItem(KEY, root.dataset.theme); } catch (e) {}
       label();
     };
     label();
-    document.querySelector('header .in')?.append(b);
+    document.querySelector('header')?.append(b);
   });
 }

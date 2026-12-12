@@ -27,7 +27,8 @@ Open `index.html` in a browser. There's no build step and no server.
 ```
 index.html          home page with links to every builder
 *.html              one builder per page: a form plus a build(S) function
-assets/core.css     shared look: turquoise palette, neon buttons, light and dark
+assets/core.css     shared look: turquoise palette, neon buttons, light and dark;
+                    Iosevka Aile body, Space Grotesk highlights, JetBrains Mono code
 assets/theme.js     light/dark toggle in the header, remembered across pages
 assets/core.js      shared engine: form state, presets, show/hide, shells,
                     copy button, timeline and chip helpers, saved inputs
