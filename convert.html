@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convert and compress</title>
+<meta name="claude:search" content="FFmpeg command builder to convert a video to another format or codec (H.264, H.265, VP9, AV1), resize, crop to square or vertical, rotate, change frame rate, or compress to a target file size with two-pass encoding. Shows the processing steps and bitrate budget.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Convert and compress</h1>
+<p>Change format or codec, resize, crop, rotate, or squeeze a video under a file size.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Input</legend>
+<div class="file"><label>Video<input id="i" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*" data-to="i" data-dur="d"></button></div>
+<label>Video length (s, for target size)<input id="d" inputmode="decimal" value="10"></label>
+</fieldset>
+
+<fieldset><legend>Codec and size</legend>
+<div class="row">
+<label>Container<select id="fmt"><option>mp4</option><option>mkv</option><option>webm</option><option>mov</option></select></label>
+<label>Video codec<select id="vc"><option value="h264">H.264 (plays everywhere)</option><option value="h265">H.265 (half the size)</option><option value="vp9">VP9</option><option value="av1">AV1 (smallest, slow)</option><option value="copy">Copy (remux only)</option></select></label>
+</div>
+<div class="seg" data-k="rate" data-o="crf:Quality (CRF)|size:Target file size" data-v="crf"></div>
+<div class="row">
+<label data-show="rate=crf">CRF<input id="crf" type="number" min="0" max="63" value="23"></label>
+<label data-show="rate=size">Target size (MB)<input id="mb" type="number" min="1" value="8"></label>
+<label>Speed<select id="pre"><option>veryfast</option><option selected>medium</option><option>slow</option></select></label>
+</div>
+<div class="row">
+<label>Audio<select id="ac"><option value="aac">AAC</option><option value="opus">Opus</option><option value="copy">Copy</option><option value="none">Remove</option></select></label>
+<label>Audio bitrate<select id="ab"><option>96k</option><option selected>128k</option><option>192k</option></select></label>
+</div>
+</fieldset>
+
+<fieldset><legend>Picture</legend>
+<div class="row">
+<label>Resize to height<select id="res"><option value="">Keep</option><option>2160</option><option>1440</option><option>1080</option><option>720</option><option>480</option><option>360</option></select></label>
+<label>Crop<select id="crop"><option value="">None</option><option value="1:1">Square 1:1</option><option value="9:16">Vertical 9:16</option><option value="4:5">Portrait 4:5</option><option value="16:9">Wide 16:9</option></select></label>
+<label>Rotate<select id="rot"><option value="">None</option><option value="cw">90° right</option><option value="ccw">90° left</option><option value="180">180°</option><option value="hflip">Mirror</option><option value="vflip">Flip upside down</option></select></label>
+<label>Frame rate<select id="fps"><option value="">Keep</option><option>60</option><option>30</option><option>25</option><option>24</option></select></label>
+</div>
+<label>Output name<input id="o" value="converted"></label>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Choosing settings</h2>
+<div class="cols">
+<div><h3>CRF scale</h3><p>H.264: 18 looks lossless, 23 is the default, 28 is small. H.265 needs about 5 more for the same look; VP9 and AV1 use 30–40.</p></div>
+<div><h3>Target size</h3><p>Two passes: the first measures the video, the second spends the bitrate where it's needed. Aim a few percent under a hard limit.</p></div>
+<div><h3>Apple players</h3><p>H.265 in MP4 needs <code>-tag:v hvc1</code> to play on iPhone and Mac. This page adds it.</p></div>
+<div><h3>Hardware encoding</h3><p>Swap <code>libx264</code> for <code>h264_nvenc</code> (NVIDIA), <code>h264_qsv</code> (Intel) or <code>h264_videotoolbox</code> (Mac) for speed, at some cost in size.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, sec, r2, chips, nul} = FF;
+const CROP = {'1:1': "crop='min(iw,ih)':'min(iw,ih)'", '9:16': "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)'",
+  '4:5': "crop='min(iw,ih*4/5)':'min(ih,iw*5/4)'", '16:9': "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)'"};
+const ROT = {cw: 'transpose=1', ccw: 'transpose=2', '180': 'transpose=1,transpose=1', hflip: 'hflip', vflip: 'vflip'};
+FF.init({
+  key: 'convert',
+  keep: ['i', 'd'],
+  presets: [
+    ['MKV to MP4, no re-encode', {vc: 'copy', ac: 'copy', fmt: 'mp4'}],
+    ['Under 8 MB for chat', {rate: 'size', mb: '8', res: '720', vc: 'h264'}],
+    ['Vertical for phones', {crop: '9:16', res: '1080', vc: 'h264'}],
+    ['Smaller H.265', {vc: 'h265', crf: '28'}],
+    ['WebM for the web', {fmt: 'webm', vc: 'vp9', crf: '33', ac: 'opus'}]],
+  build(S) {
+    const warn = [], webm = S.fmt === 'webm', d = sec(S.d), steps = [];
+    let vc = S.vc, ac = S.ac;
+    const vf = [];
+    if (S.crop) { vf.push(CROP[S.crop]); steps.push('Crop ' + S.crop); }
+    if (S.rot) { vf.push(ROT[S.rot]); steps.push({cw: 'Rotate right', ccw: 'Rotate left', '180': 'Rotate 180°', hflip: 'Mirror', vflip: 'Flip'}[S.rot]); }
+    if (S.res) { vf.push(`scale=-2:${S.res}`); steps.push(S.res + 'p'); }
+    if (S.fps) { vf.push(`fps=${S.fps}`); steps.push(S.fps + ' fps'); }
+    if (vc === 'copy' && (vf.length || S.rate === 'size')) { vc = 'h264'; warn.push('Copy can\'t resize, crop, rotate or hit a size, so H.264 is used.'); }
+    if (webm && !['vp9', 'av1'].includes(vc)) { vc = 'vp9'; warn.push('WebM holds VP9 or AV1 video, so VP9 is used.'); }
+    if (webm && ac !== 'none' && ac !== 'opus') { ac = 'opus'; }
+    const abk = ac === 'none' ? 0 : parseInt(S.ab);
+    let vk = 0;
+    if (S.rate === 'size' && vc !== 'copy') {
+      vk = Math.floor(+S.mb * 8192 / d - abk);
+      if (!(d > 0)) warn.push('Target size needs the video length.');
+      else if (vk < 100) warn.push('That size is very small for this length: expect a blurry result.');
+    }
+    const lib = {h264: 'libx264', h265: 'libx265', vp9: 'libvpx-vp9', av1: 'libsvtav1'}[vc];
+    const crf = S.crf || 23;
+    const vcodec = () => {
+      if (vc === 'copy') return [['-c:v copy', 'Copy the video untouched (remux).']];
+      const p = [];
+      if (vk) p.push([`-c:v ${lib} -b:v ${vk}k`, `${vc.toUpperCase()} at ${vk} kb/s, worked out as ${S.mb} MB × 8192 ÷ ${r2(d)} s − ${abk} kb/s audio.`]);
+      else if (vc === 'vp9') p.push([`-c:v libvpx-vp9 -crf ${crf} -b:v 0`, `VP9 in constant quality mode, CRF ${crf}.`]);
+      else p.push([`-c:v ${lib} -crf ${crf}`, `${vc.toUpperCase()} at CRF ${crf}: lower is better quality and bigger.`]);
+      if (vc === 'h264' || vc === 'h265') p.push([`-preset ${S.pre}`, 'Slower presets give smaller files at the same quality.']);
+      if (vc === 'av1') p.push([`-preset ${{veryfast: 10, medium: 7, slow: 4}[S.pre]}`, 'SVT-AV1 speed: lower numbers are slower and smaller.']);
+      if (vc === 'vp9') p.push(['-row-mt 1', 'Use all CPU cores.']);
+      if (vc === 'h265' && S.fmt !== 'mkv') p.push(['-tag:v hvc1', 'Lets Apple players open H.265.']);
+      p.push(['-pix_fmt yuv420p', 'Pixel format every player supports.']);
+      return p;
+    };
+    const acodec = ac === 'none' ? [['-an', 'Remove the sound.']] : ac === 'copy' ? [['-c:a copy', 'Copy the sound untouched.']]
+      : [[`-c:a ${ac === 'opus' ? 'libopus' : 'aac'} -b:a ${S.ab}`, `${ac.toUpperCase()} sound at ${S.ab}.`]];
+    const inp = ['-i ' + q(S.i), 'The input video.'];
+    const vfp = vf.length ? [[`-vf "${vf.join(',')}"`, 'Filters, in order: ' + steps.join(' → ') + '. scale=-2 keeps the shape and an even width.']] : [];
+    const out = q((S.o || 'converted') + '.' + S.fmt);
+    const tail = [...(S.fmt === 'mp4' || S.fmt === 'mov' ? [['-c:s mov_text', 'MP4 stores text subtitles as mov_text (only matters if the file has any).'], ['-movflags +faststart', 'Index at the front for quick playback.']] : []), [out, 'The output file.']];
+    const cmds = [];
+    const two = vk && vc !== 'av1';
+    if (two) {
+      const pass = n => vc === 'h265' ? [`-x265-params pass=${n}`, `x265 pass ${n} of 2.`] : [`-pass ${n}`, `Pass ${n} of 2.`];
+      cmds.push([inp, ...vfp, ...vcodec(), pass(1), ['-an -f null ' + nul(S.sh), 'First pass only measures the video; nothing is saved.']]);
+      cmds.push([inp, ...vfp, ...vcodec(), pass(2), ...acodec, ...tail]);
+    } else {
+      if (vk && vc === 'av1') warn.push('AV1 runs a single pass here; the size may land a little off.');
+      cmds.push([inp, ...vfp, ...vcodec(), ...acodec, ...tail]);
+    }
+    const label = vc === 'copy' ? 'Remux' : vc.toUpperCase() + (vk ? ' ' + vk + ' kb/s' : ' CRF ' + crf);
+    let vis = chips([[S.i, ''], ['→'], ...steps.flatMap(s => [[s, 'on'], ['→']]), [label, 'on'], ['→'], [(S.o || 'converted') + '.' + S.fmt, '']]);
+    if (vk > 0) {
+      const tot = vk + abk;
+      vis += `<div class="lane"><span>Budget</span><div class="track"><div class="sg v" style="left:0;width:${vk / tot * 100}%">video ${vk}k</div><div class="sg a" style="left:${vk / tot * 100}%;width:${abk / tot * 100}%">${abk ? 'audio' : ''}</div></div></div>`;
+    }
+    return {
+      head: vk ? `${S.mb} MB target` : vc === 'copy' ? 'Change container only' : 'Re-encode at constant quality',
+      sum: vk ? `${vk} kb/s video + ${abk} kb/s audio over ${r2(d)} s.` + (two ? ' Two passes.' : '') : vc === 'copy' ? 'No re-encode: takes seconds and keeps full quality.' : 'Size depends on the content; quality stays even.',
+      vis, warn, cmds
+    };
+  }
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip cutter</title>
+<meta name="claude:search" content="FFmpeg command builder to cut a clip out of a video by start and end or start and length, fast without re-encoding or frame-exact, or to split a video into equal parts or fixed-length segments. A timeline shows the kept and dropped parts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Clip cutter</h1>
+<p>Cut one clip out of a video, or split it into parts.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Input</legend>
+<div class="file"><label>Video<input id="i" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*,audio/*" data-to="i" data-dur="d"></button></div>
+<label>Video length (s)<input id="d" inputmode="decimal" value="10"></label>
+</fieldset>
+
+<fieldset><legend>Cut</legend>
+<div class="seg" data-k="m" data-o="cut:One clip|split:Split into parts" data-v="cut"></div>
+<div data-show="m=cut" style="display:grid;gap:12px">
+<div class="seg" data-k="by" data-o="to:Start and end|len:Start and length" data-v="to"></div>
+<div class="row">
+<label>Start (s or mm:ss)<input id="a" value="0:02"></label>
+<label data-show="by=to">End<input id="b" value="0:07.5"></label>
+<label data-show="by=len">Length<input id="l" value="5"></label>
+</div>
+</div>
+<div data-show="m=split" style="display:grid;gap:12px">
+<div class="seg" data-k="sp" data-o="parts:Equal parts|secs:Every N seconds" data-v="parts"></div>
+<label data-show="sp=parts">Number of parts<input id="n" type="number" min="2" value="3"></label>
+<label data-show="sp=secs">Part length (s)<input id="s" type="number" min="1" value="4"></label>
+</div>
+</fieldset>
+
+<fieldset><legend>Accuracy</legend>
+<div class="seg" data-k="acc" data-o="fast:Fast, no re-encode|exact:Frame-exact" data-v="fast"></div>
+<p class="note" data-show="acc=fast">Copies the streams. Cuts land on the nearest keyframe, often up to a couple of seconds off.</p>
+<p class="note" data-show="acc=exact">Re-encodes, so cuts land on the exact frame. Slower.</p>
+<div class="row">
+<label data-show="acc=exact">Quality CRF<input id="crf" type="number" min="0" max="51" value="18"></label>
+<label>Output name<input id="o" value="clip"></label>
+<label>Container<select id="fmt"><option>mp4</option><option>mkv</option><option>mov</option></select></label>
+</div>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Cutting without surprises</h2>
+<div class="cols">
+<div><h3>Why -t, not -to</h3><p>With <code>-ss</code> before <code>-i</code>, timestamps restart at zero, so an output <code>-to</code> acts like a length. This page always works out the length for you.</p></div>
+<div><h3>Find the keyframes</h3><p><code>ffprobe -select_streams v -skip_frame nokey -show_entries frame=pts_time -of csv=p=0 video.mp4</code> lists where fast cuts can land.</p></div>
+<div><h3>Black start after a fast cut</h3><p><code>-avoid_negative_ts make_zero</code> fixes most players. If one still shows a frozen start, use frame-exact.</p></div>
+<div><h3>Several clips</h3><p>Run the cut once per clip, then put them back together with the Join videos page.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, sec, fmtT, r2, lanes} = FF;
+FF.init({
+  key: 'clip',
+  keep: ['i', 'd'],
+  presets: [
+    ['Fast clip', {m: 'cut', by: 'to', acc: 'fast'}],
+    ['Exact clip', {m: 'cut', by: 'to', acc: 'exact'}],
+    ['Split in 3', {m: 'split', sp: 'parts', n: '3', o: 'part'}],
+    ['4-second pieces', {m: 'split', sp: 'secs', s: '4', o: 'part'}]],
+  build(S) {
+    const d = sec(S.d), warn = [], a = [], exact = S.acc === 'exact', crf = S.crf || 18;
+    const codec = exact
+      ? [[`-c:v libx264 -crf ${crf} -preset fast -c:a aac -b:a 192k`, `Re-encode: H.264 at CRF ${crf} (visually lossless around 18) and AAC audio.`]]
+      : [['-c copy', 'Copy all streams as they are: fast, no quality loss.']];
+    const H = [], rows = [];
+    if (S.m === 'cut') {
+      const A = sec(S.a) || 0, L = S.by === 'to' ? sec(S.b) - A : sec(S.l);
+      if (!(L > 0)) warn.push('The end must come after the start.');
+      a.push(['-ss ' + (S.a.trim() || '0'), 'Jump to the start before reading the input.' + (exact ? '' : ' Without re-encoding it snaps to a keyframe at or before this time.')]);
+      a.push(['-i ' + q(S.i), 'The input video.']);
+      a.push(['-t ' + r2(L), `Keep ${fmtT(L)} from the start point.`]);
+      a.push(['-map 0', 'Keep every stream: video, all audio tracks, subtitles.']);
+      a.push(...codec);
+      if (S.fmt !== 'mkv') a.push(['-c:s mov_text', 'MP4 stores text subtitles as mov_text (only matters if the file has any).']);
+      if (!exact) a.push(['-avoid_negative_ts make_zero', 'Shift timestamps so the clip starts at zero; avoids a frozen first second.']);
+      a.push([q((S.o || 'clip') + '.' + S.fmt), 'The output clip.']);
+      rows.push(['Video', [['cut', 0, A, 'drop'], ['v', A, A + L, 'keep ' + fmtT(L)], ['cut', A + L, d, 'drop']]]);
+      H.push(`Keep ${fmtT(A)} to ${fmtT(A + L)}`, `${fmtT(L)} clip, ${exact ? 'frame-exact' : 'cut on keyframes'}.`);
+    } else {
+      const len = S.sp === 'parts' ? d / Math.max(2, +S.n || 2) : +S.s || 4;
+      if (!(len > 0)) warn.push('Splitting into equal parts needs the video length.');
+      const t = r2(len);
+      a.push(['-i ' + q(S.i), 'The input video.']);
+      a.push(['-map 0', 'Keep every stream.']);
+      a.push(...codec);
+      if (S.fmt !== 'mkv') a.push(['-c:s mov_text', 'MP4 stores text subtitles as mov_text (only matters if the file has any).']);
+      if (exact) a.push([`-force_key_frames "expr:gte(t,n_forced*${t})"`, `Put a keyframe every ${t} s so each part starts exactly on time.`]);
+      a.push(['-f segment -segment_time ' + t, `Use the segment muxer to start a new file every ${t} s.`]);
+      a.push(['-reset_timestamps 1', 'Each part starts at time zero.']);
+      a.push([q((S.o || 'part') + '_%03d.' + S.fmt), `Numbered parts: ${S.o || 'part'}_000.${S.fmt}, _001…`]);
+      const segs = [];
+      for (let s = 0, k = 0; s < d && len > 0 && k < 200; s += len, k++) segs.push([k % 2 ? 'v2' : 'v', s, Math.min(d, s + len), String(k + 1)]);
+      rows.push(['Video', segs]);
+      H.push(`${segs.length || '?'} parts of ${fmtT(len)}`, exact ? 'Every part starts on the exact second.' : 'Parts break at the first keyframe after each mark, so lengths vary a little.');
+    }
+    return {head: H[0], sum: H[1], vis: lanes(rows, d), warn, cmds: [a]};
+  }
+});
+}
+</script>
+</body>
+</html>

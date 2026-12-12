@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FFmpeg builders</title>
+<meta name="claude:search" content="A set of FFmpeg command builder pages: merge audio and video, grab frames, cut clips, join videos, extract streams, add subtitles, manage audio tracks, convert and compress, make GIFs, change speed and volume, add a watermark, and draw waveforms. Each page builds a ready-to-copy command with every flag explained.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}
+.card{display:grid;grid-template-rows:auto auto 1fr;gap:8px;padding:18px;border-radius:10px;background:var(--zone);color:var(--ink);text-decoration:none;border:1px solid transparent}
+.card:hover{border-color:var(--co)}
+.card h2{font-size:22px}
+.card p{margin:0;color:var(--mute);font-size:15px}
+.card code{display:block;align-self:end;background:#0a0d18;color:#e9ecf7;padding:10px 12px;border-radius:7px;font-size:13px;white-space:pre-wrap}
+.probe{display:grid;gap:10px;margin-top:16px}
+.probe div{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:12px;align-items:baseline}
+@media(max-width:600px){.probe div{grid-template-columns:minmax(0,1fr)}}
+.probe span{font-weight:600}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+<h1>FFmpeg builders</h1>
+<p>Pick a job, fill in a few fields, copy a working command. Every flag is explained, and the commands work in Bash, PowerShell and CMD.</p>
+</div></header>
+
+<main class="band"><div class="in">
+<div class="cards" id="cards"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Check a file before you start</h2>
+<div class="probe">
+<div><span>Length in seconds</span><code>ffprobe -v error -show_entries format=duration -of csv=p=0 video.mp4</code></div>
+<div><span>Every stream</span><code>ffprobe -v error -show_entries stream=index,codec_type,codec_name,width,height,channels:stream_tags=language -of compact video.mp4</code></div>
+<div><span>Size and frame rate</span><code>ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 video.mp4</code></div>
+<div><span>Keyframe times</span><code>ffprobe -v error -select_streams v -skip_frame nokey -show_entries frame=pts_time -of csv=p=0 video.mp4</code></div>
+</div>
+<div class="cols">
+<div><h3>Get ffmpeg</h3><p>Windows: <code>winget install Gyan.FFmpeg</code>. Mac: <code>brew install ffmpeg</code>. Linux: your package manager, such as <code>sudo apt install ffmpeg</code>.</p></div>
+<div><h3>Copy vs re-encode</h3><p><code>-c copy</code> moves data without touching it: instant and lossless, but no cutting between keyframes, filters or resizing.</p></div>
+<div><h3>Order matters</h3><p>Options before <code>-i</code> apply to that input; options after the last input apply to the output.</p></div>
+</div>
+</div></section>
+
+<script>
+{
+const P = [
+  ['merge', 'Merge audio and video', 'Put a soundtrack on a video or image, matched to the audio, the video or an exact length.', 'ffmpeg -i video.mp4 -i audio.mp3 -map 0:v -map 1:a -c:v copy -shortest out.mp4'],
+  ['frames', 'Frame grabber', 'One frame, a frame every few seconds, a contact sheet, or the best thumbnail.', 'ffmpeg -ss 0:03.5 -i video.mp4 -frames:v 1 frame.jpg'],
+  ['clip', 'Clip cutter', 'Cut a clip fast or frame-exact, or split a video into parts.', 'ffmpeg -ss 0:02 -i video.mp4 -t 5.5 -c copy clip.mp4'],
+  ['join', 'Join videos', 'One after another, without re-encoding, resized to match, or with crossfades.', 'ffmpeg -f concat -safe 0 -i list.txt -c copy joined.mp4'],
+  ['extract', 'Extract streams', 'The audio as MP3 or lossless, the picture without sound, one track, or subtitles.', 'ffmpeg -i video.mp4 -vn -c:a libmp3lame -b:a 192k audio.mp3'],
+  ['subtitles', 'Subtitles', 'Add a track viewers switch on, or burn styled subtitles into the picture.', 'ffmpeg -i video.mp4 -vf "subtitles=subs.srt" out.mp4'],
+  ['audio-tracks', 'Audio tracks', 'Add language or commentary tracks, set the default, remove tracks, change channels.', 'ffmpeg -i video.mp4 -i fr.m4a -map 0 -map 1:a -c copy out.mkv'],
+  ['convert', 'Convert and compress', 'New format or codec, resize, crop, rotate, or fit under a file size.', 'ffmpeg -i in.mkv -c:v libx264 -crf 23 -vf scale=-2:720 out.mp4'],
+  ['gif', 'GIF maker', 'Sharp animated GIFs with a tuned palette, or smaller animated WebP.', 'ffmpeg -i video.mp4 -vf "fps=12,scale=480:-1,…paletteuse" clip.gif'],
+  ['speed', 'Speed and volume', 'Faster or slower with the sound in sync, loudness, gain and fades.', 'ffmpeg -i video.mp4 -vf setpts=PTS/2 -af atempo=2 fast.mp4'],
+  ['watermark', 'Watermark', 'A logo or text in any corner, with opacity and an optional time window.', 'ffmpeg -i video.mp4 -i logo.png -filter_complex overlay=W-w-20:H-h-20 out.mp4'],
+  ['waveform', 'Waveform', 'Audio as a waveform or spectrum video, or a single waveform image.', 'ffmpeg -i audio.mp3 -filter_complex showwavespic=s=1800x300 wave.png']];
+const esc = s => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+document.getElementById('cards').innerHTML = P.map(([f, t, d, c]) =>
+  `<a class="card" href="${f}.html"><h2>${esc(t)}</h2><p>${esc(d)}</p><code>${esc(c)}</code></a>`).join('');
+}
+</script>
+</body>
+</html>

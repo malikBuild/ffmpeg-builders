@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extract streams</title>
+<meta name="claude:search" content="FFmpeg command builder to pull streams out of a video file: the audio as MP3, WAV, FLAC or a lossless copy, the video without sound, one chosen track, or subtitles as an SRT file. A diagram shows which stream is taken.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Extract streams</h1>
+<p>Take the audio, the picture, one track or the subtitles out of a file.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Input</legend>
+<div class="file"><label>File<input id="i" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*,audio/*" data-to="i"></button></div>
+</fieldset>
+
+<fieldset><legend>Take out</legend>
+<div class="seg" data-k="m" data-o="audio:Audio|video:Video, no sound|subs:Subtitles|track:Any one track" data-v="audio"></div>
+<div class="row">
+<label data-show="m=track">Track type<select id="ty"><option value="a">Audio</option><option value="v">Video</option><option value="s">Subtitle</option></select></label>
+<label data-show="m=audio,subs,track">Track number<input id="n" type="number" min="1" value="1"></label>
+</div>
+<p class="note" data-show="m=audio,subs,track">1 is the first track of that type. List them with the ffprobe command below.</p>
+<label data-show="m=audio">Audio format<select id="af">
+<option value="mp3">MP3</option><option value="m4a">Copy AAC to .m4a (lossless, fast)</option><option value="mka">Copy any codec to .mka (lossless, fast)</option>
+<option value="wav">WAV (uncompressed)</option><option value="flac">FLAC (lossless, smaller)</option><option value="opus">Opus</option></select></label>
+<label data-show="m=audio&af=mp3,opus">Bitrate<select id="ab"><option>96k</option><option>128k</option><option selected>192k</option><option>256k</option><option>320k</option></select></label>
+<label data-show="m=subs">Subtitle format<select id="sf"><option value="srt">SRT</option><option value="ass">ASS (keeps styling)</option><option value="vtt">WebVTT</option><option value="sup">Copy picture subtitles (.sup)</option></select></label>
+<label data-show="m=video">Container<select id="vf"><option>mp4</option><option>mkv</option><option>mov</option></select></label>
+<div class="row" data-show="m!=subs">
+<label>From (optional)<input id="ss" placeholder="0:00"></label>
+<label>To (optional)<input id="to" placeholder="end"></label>
+</div>
+<label>Output name<input id="o" value="output"></label>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Know what's inside first</h2>
+<div class="cols">
+<div><h3>List the tracks</h3><p><code>ffprobe -v error -show_entries stream=index,codec_type,codec_name:stream_tags=language -of compact video.mkv</code></p></div>
+<div><h3>Which audio codec?</h3><p>If ffprobe says <code>aac</code>, copy to .m4a. For anything else, copy to .mka or convert.</p></div>
+<div><h3>Picture subtitles</h3><p>Blu-ray (PGS) and DVD subtitles are images, so they can't become SRT. Copy them to .sup, or run OCR with a separate tool.</p></div>
+<div><h3>All tracks at once</h3><p>Repeat <code>-map 0:a:0 a1.m4a -map 0:a:1 a2.m4a</code> in one command: each output takes the maps before it.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, chips} = FF;
+FF.init({
+  key: 'extract',
+  keep: ['i'],
+  presets: [
+    ['Audio to MP3', {m: 'audio', af: 'mp3', ab: '192k'}],
+    ['Lossless audio copy', {m: 'audio', af: 'm4a'}],
+    ['Mute the video', {m: 'video'}],
+    ['Subtitles to SRT', {i: 'movie.mkv', m: 'subs', sf: 'srt'}]],
+  build(S) {
+    const a = [], warn = [], n = Math.max(1, +S.n || 1) - 1, m = S.m;
+    if (S.ss.trim()) a.push(['-ss ' + S.ss.trim(), `Start at ${S.ss.trim()}.`]);
+    if (S.to.trim()) a.push(['-to ' + S.to.trim(), `Stop at ${S.to.trim()}.`]);
+    a.push(['-i ' + q(S.i), 'The input file.']);
+    let ext, kind;
+    if (m === 'audio') {
+      kind = 'a';
+      a.push([`-map 0:a:${n}`, `Take audio track ${n + 1}.`], ['-vn', 'No video.']);
+      const A = {mp3: ['-c:a libmp3lame -b:a ' + S.ab, 'Encode MP3.'], m4a: ['-c:a copy', 'Copy the AAC audio untouched.'],
+        mka: ['-c:a copy', 'Copy the audio untouched; Matroska audio holds any codec.'], wav: ['-c:a pcm_s16le', 'Uncompressed 16-bit PCM.'],
+        flac: ['-c:a flac', 'Lossless FLAC, about half the size of WAV.'], opus: ['-c:a libopus -b:a ' + S.ab, 'Encode Opus: smallest at good quality.']}[S.af];
+      a.push(A);
+      ext = S.af;
+      if (S.af === 'm4a') warn.push('Copying to .m4a only works if the source audio is AAC. Check with ffprobe, or pick .mka.');
+    } else if (m === 'video') {
+      kind = 'v';
+      a.push(['-map 0:v:0', 'Take the first video track.'], ['-an', 'No audio.'], ['-c:v copy', 'Copy the picture untouched.']);
+      ext = S.vf;
+    } else if (m === 'subs') {
+      kind = 's';
+      a.push([`-map 0:s:${n}`, `Take subtitle track ${n + 1}.`]);
+      a.push(S.sf === 'sup' ? ['-c:s copy', 'Copy the picture subtitles as they are.'] : [`-c:s ${S.sf === 'vtt' ? 'webvtt' : S.sf}`, `Convert to ${S.sf.toUpperCase()}.`]);
+      ext = S.sf;
+    } else {
+      kind = S.ty;
+      a.push([`-map 0:${S.ty}:${n}`, `Take ${({a: 'audio', v: 'video', s: 'subtitle'})[S.ty]} track ${n + 1}.`], ['-c copy', 'Copy it untouched.']);
+      ext = {a: 'mka', v: 'mkv', s: 'mkv'}[S.ty];
+    }
+    a.push([q((S.o || 'output') + '.' + ext), 'The output file.']);
+    const all = [['Video 1', 'v', 0], ['Audio 1', 'a', 0], ['Audio 2', 'a', 1], ['Subtitle 1', 's', 0]];
+    const takeN = m === 'video' ? 0 : n;
+    const inn = all.map(([t, k, i]) => [t, k === kind && i === takeN ? 'on' : 'off']);
+    if (kind !== 'v' && n > 1) inn.push([(kind === 'a' ? 'Audio ' : 'Subtitle ') + (n + 1), 'on']);
+    const T = {audio: 'Audio only', video: 'Picture only', subs: 'Subtitles only', track: 'One track'}[m];
+    return {
+      head: T, sum: `Writes ${(S.o || 'output') + '.' + ext}.` + (S.ss || S.to ? ' Only the chosen time range.' : ''),
+      vis: chips([...inn, ['→'], [(S.o || 'output') + '.' + ext, 'on']]) + '<p class="note">Example layout; your file may have other tracks.</p>',
+      warn, cmds: [a]
+    };
+  }
+});
+}
+</script>
+</body>
+</html>

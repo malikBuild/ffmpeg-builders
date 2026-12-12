@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subtitles</title>
+<meta name="claude:search" content="FFmpeg command builder to add subtitles to a video, either as a soft track viewers switch on and off or burned into the picture with a chosen font, size, colour, outline and position. Includes language tags, a default track and timing offset, with a live preview of the burned caption.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+<style>
+.cap{position:absolute;left:5%;right:5%;text-align:center;line-height:1.15;font-weight:600}
+.soft{position:absolute;right:10px;bottom:10px;background:#000a;color:#fff;font-size:13px;padding:4px 8px;border-radius:4px}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Subtitles</h1>
+<p>Add a subtitle file to a video as a track people can switch on, or burn it into the picture.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Inputs</legend>
+<div class="file"><label>Video<input id="i" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*" data-to="i"></button></div>
+<div class="file"><label>Subtitles (.srt, .ass, .vtt)<input id="s" value="subs.srt"></label><button type="button" class="pick">Pick<input type="file" accept=".srt,.ass,.ssa,.vtt" data-to="s"></button></div>
+<label>Shift timing (s, minus = earlier)<input id="off" type="number" step="0.1" value="0"></label>
+</fieldset>
+
+<fieldset><legend>How</legend>
+<div class="seg" data-k="m" data-o="soft:Soft track (switchable)|burn:Burn into picture" data-v="soft"></div>
+<div class="row" data-show="m=soft">
+<label>Language<select id="lang"><option value="eng">English</option><option value="spa">Spanish</option><option value="fra">French</option><option value="deu">German</option><option value="ita">Italian</option><option value="por">Portuguese</option><option value="tur">Turkish</option><option value="ara">Arabic</option><option value="rus">Russian</option><option value="jpn">Japanese</option><option value="kor">Korean</option><option value="zho">Chinese</option></select></label>
+<label>Track name<input id="title" value="English"></label>
+<label>On by default<select id="def"><option value="yes">Yes</option><option value="no">No</option></select></label>
+<label>Container<select id="fmt"><option value="mp4">mp4</option><option value="mkv">mkv</option></select></label>
+</div>
+<div data-show="m=burn" style="display:grid;gap:12px">
+<div class="row">
+<label>Font<input id="font" value="Arial"></label>
+<label>Size<input id="size" type="number" min="8" value="24"></label>
+<label>Text colour<input id="col" type="color" value="#ffffff"></label>
+<label>Outline colour<input id="ocol" type="color" value="#000000"></label>
+<label>Outline width<input id="ow" type="number" min="0" max="8" value="2"></label>
+<label>Margin<input id="mv" type="number" min="0" value="20"></label>
+</div>
+<div class="seg" data-k="pos" data-o="2:Bottom|10:Middle|6:Top" data-v="2"></div>
+<label>Quality CRF<input id="crf" type="number" value="20"></label>
+</div>
+<label>Output name<input id="o" value="subtitled"></label>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Subtitle snags</h2>
+<div class="cols">
+<div><h3>Windows paths</h3><p>Inside the <code>subtitles</code> filter a drive colon needs escaping: <code>subtitles='C\:/subs/movie.srt'</code>. Easiest is to run ffmpeg in the subtitle's folder.</p></div>
+<div><h3>Size is relative</h3><p>Font size is measured against a 288-pixel-high canvas, so 24 looks the same at 720p and 4K.</p></div>
+<div><h3>Wrong characters</h3><p>If accents come out garbled, the .srt isn't UTF-8. Add <code>-sub_charenc CP1252</code> (or your code page) before <code>-i subs.srt</code>.</p></div>
+<div><h3>MP4 vs MKV</h3><p>MP4 only holds plain text subtitles (mov_text), so styling is lost. MKV keeps SRT and ASS as they are.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, esc, chips} = FF;
+const ass = c => '&H00' + c.slice(5, 7) + c.slice(3, 5) + c.slice(1, 3);
+FF.init({
+  key: 'subs',
+  keep: ['i', 's'],
+  presets: [
+    ['Soft English track', {m: 'soft', lang: 'eng', title: 'English', fmt: 'mp4'}],
+    ['Soft track in MKV', {m: 'soft', fmt: 'mkv'}],
+    ['Burned, classic white', {m: 'burn', col: '#ffffff', ocol: '#000000', size: '24', pos: '2'}],
+    ['Burned, yellow at top', {m: 'burn', col: '#ffd60a', ocol: '#000000', size: '20', pos: '6'}]],
+  build(S) {
+    const cmds = [], a = [], warn = [], off = +S.off || 0, burn = S.m === 'burn';
+    let sub = S.s;
+    if (burn && off) {
+      const shifted = sub.replace(/(\.\w+)?$/, '_shifted$1');
+      cmds.push([['-itsoffset ' + off, `Shift every subtitle by ${off} s.`], ['-i ' + q(sub), 'The original subtitle file.'], [q(shifted), 'A shifted copy to burn in.']]);
+      sub = shifted;
+    }
+    a.push(['-i ' + q(S.i), 'Input 0: the video.']);
+    if (burn) {
+      const st = [`FontName=${S.font || 'Arial'}`, `FontSize=${S.size}`, `PrimaryColour=${ass(S.col)}`, `OutlineColour=${ass(S.ocol)}`,
+        `BorderStyle=1`, `Outline=${S.ow}`, `Shadow=0`, `Alignment=${S.pos}`, `MarginV=${S.mv}`].join(',');
+      const isAss = /\.(ass|ssa)$/i.test(sub);
+      a.push([`-vf "subtitles=${q(sub).replace(/^"|"$/g, '').replace(/'/g, '')}${isAss ? '' : `:force_style='${st}'`}"`,
+        isAss ? 'Draw the ASS subtitles with their own styling.' : 'Draw the subtitles onto every frame. force_style sets font, size, colours (ASS colours are &H00BBGGRR), outline, alignment (old SSA numbers: 2 bottom, 10 middle, 6 top) and margin.']);
+      a.push([`-c:v libx264 -crf ${S.crf || 20} -preset medium`, 'Burning changes the picture, so the video is re-encoded.']);
+      a.push(['-c:a copy', 'Keep the sound as it is.']);
+    } else {
+      if (off) a.push(['-itsoffset ' + off, `Shift the subtitles by ${off} s.`]);
+      a.push(['-i ' + q(sub), 'Input 1: the subtitles.']);
+      a.push(['-map 0:v', 'Keep the video.'], ['-map 0:a?', 'Keep every audio track, if any.'], ['-map 1:0', 'Add the subtitles.']);
+      a.push(['-c:v copy -c:a copy', 'Copy picture and sound: nothing is re-encoded.']);
+      a.push([S.fmt === 'mp4' ? '-c:s mov_text' : '-c:s srt', S.fmt === 'mp4' ? 'MP4 needs subtitles as mov_text.' : 'Store as SRT inside the MKV.']);
+      a.push([`-metadata:s:s:0 language=${S.lang}`, 'Language tag players show in their menu.']);
+      if (S.title.trim()) a.push([`-metadata:s:s:0 title=${q(S.title.trim())}`, 'Track name.']);
+      a.push([`-disposition:s:0 ${S.def === 'yes' ? 'default' : '0'}`, S.def === 'yes' ? 'Show these subtitles when playback starts.' : 'Off until the viewer turns them on.']);
+      if (/\.ass$/i.test(sub) && S.fmt === 'mp4') warn.push('MP4 drops ASS styling. Use MKV to keep it.');
+    }
+    const ext = burn ? 'mp4' : S.fmt;
+    if (ext === 'mp4') a.push(['-movflags +faststart', 'Index at the front for quick playback.']);
+    a.push([q((S.o || 'subtitled') + '.' + ext), 'The output video.']);
+    cmds.push(a);
+    const top = S.pos === '6', mid = S.pos === '10';
+    const px = `calc(${S.size} / 288 * 56.25cqw)`, m = `calc(${S.mv} / 288 * 56.25cqw)`;
+    const o = Math.max(0, +S.ow) / 2;
+    const style = `font-family:${esc(S.font)},sans-serif;font-size:${px};color:${S.col};${top ? 'top:' + m : mid ? 'top:50%;transform:translateY(-50%)' : 'bottom:' + m};text-shadow:${[[-1,-1],[1,-1],[-1,1],[1,1],[0,1],[1,0],[0,-1],[-1,0]].map(([x, y]) => `${x * o}px ${y * o}px 0 ${S.ocol}`).join(',')}`;
+    const vis = burn ? `<div class="frame"><div class="cap" style="${style}">Hello there: test</div></div>`
+      : `<div class="frame"><div class="soft">CC · ${esc(S.title || S.lang)}</div></div>` + chips([['Video', 'on'], ['Audio', 'on'], ['+ ' + S.s, 'on'], ['→'], [(S.o || 'subtitled') + '.' + ext, 'on']]);
+    return {
+      head: burn ? 'Burned into the picture' : 'Soft subtitle track',
+      sum: burn ? 'Always visible, works on every player and site. Cannot be turned off.' : 'Viewers turn it on and off in the player. No re-encode, takes seconds.',
+      vis, warn, cmds
+    };
+  }
+});
+}
+</script>
+</body>
+</html>

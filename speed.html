@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speed and volume</title>
+<meta name="claude:search" content="FFmpeg command builder to speed up or slow down a video or audio file with the sound kept in sync and at its natural pitch, change volume, normalise loudness for podcasts or streaming, and add fades. A timeline compares the old and new length.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Speed and volume</h1>
+<p>Change playback speed with the sound in sync, and fix loudness and fades.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Input</legend>
+<div class="file"><label>Video or audio<input id="i" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*,audio/*" data-to="i" data-dur="d" data-kind="kind"></button></div>
+<div class="seg" data-k="kind" data-o="video:Video|audio:Audio only" data-v="video"></div>
+<label>Length (s)<input id="d" inputmode="decimal" value="10"></label>
+</fieldset>
+
+<fieldset><legend>Speed</legend>
+<div class="row">
+<label>Speed<select id="sp"><option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option><option>3</option><option>4</option><option>8</option></select></label>
+<label>Sound<select id="pitch"><option value="keep">Keep natural pitch</option><option value="shift">Pitch moves with speed</option><option value="mute">Remove sound</option></select></label>
+</div>
+</fieldset>
+
+<fieldset><legend>Volume</legend>
+<div class="row">
+<label>Gain (dB)<input id="db" type="number" step="1" value="0"></label>
+<label>Loudness<select id="ln"><option value="">Leave as is</option><option value="-16">Podcast (−16 LUFS)</option><option value="-14">Streaming (−14 LUFS)</option><option value="-23">Broadcast (−23 LUFS)</option></select></label>
+<label>Fade in (s)<input id="fin" type="number" min="0" step="0.5" value="0"></label>
+<label>Fade out (s)<input id="fout" type="number" min="0" step="0.5" value="0"></label>
+</div>
+<div class="row">
+<label>Output name<input id="o" value="output"></label>
+<label>Format<select id="fmt"><option value="mp4" data-k="video">mp4</option><option value="mkv">mkv</option><option value="mp3">mp3</option><option value="m4a">m4a</option><option value="wav">wav</option></select></label>
+</div>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Speed and loudness notes</h2>
+<div class="cols">
+<div><h3>Smooth slow motion</h3><p>Slowing 30 fps footage leaves gaps. For smoother motion add <code>minterpolate=fps=60</code> after <code>setpts</code>. It's slow to encode.</p></div>
+<div><h3>atempo limits</h3><p>Older ffmpeg only accepts 0.5–2 per <code>atempo</code>, so larger changes chain several. This page always does.</p></div>
+<div><h3>Exact loudness</h3><p>One-pass <code>loudnorm</code> is close. For exact targets, run it once with <code>print_format=json</code> and feed the measured values into a second pass.</p></div>
+<div><h3>Clipping</h3><p>Positive gain can clip. Prefer loudness normalisation, which also caps peaks at −1.5 dB.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, sec, fmtT, r2, lanes} = FF;
+const tempo = s => { const f = []; while (s > 2) { f.push(2); s /= 2; } while (s < 0.5) { f.push(0.5); s /= 0.5; } if (Math.abs(s - 1) > 1e-6) f.push(r2(s * 1e4) / 1e4); return f.map(x => 'atempo=' + x); };
+FF.init({
+  key: 'speed',
+  keep: ['i', 'd', 'kind'],
+  presets: [
+    ['2× timelapse, muted', {sp: '2', pitch: 'mute'}],
+    ['Half-speed slow motion', {sp: '0.5', pitch: 'keep'}],
+    ['Podcast loudness', {kind: 'audio', i: 'audio.mp3', fmt: 'mp3', ln: '-16', sp: '1'}],
+    ['Fade in and out', {fin: '1', fout: '2'}]],
+  build(S) {
+    const a = [], warn = [], sp = +S.sp || 1, vid = S.kind === 'video', d = sec(S.d), nd = d / sp;
+    const audioOut = ['mp3', 'm4a', 'wav'].includes(S.fmt);
+    let fmt = S.fmt;
+    if (!vid && !audioOut) { fmt = 'm4a'; }
+    const keepVideo = vid && !audioOut;
+    a.push(['-i ' + q(S.i), 'The input file.']);
+    const af = [], mute = S.pitch === 'mute';
+    if (!mute && sp !== 1) {
+      if (S.pitch === 'keep') af.push(...tempo(sp));
+      else af.push(`asetrate=48000*${sp}`, 'aresample=48000');
+    }
+    if (+S.db) af.push(`volume=${S.db}dB`);
+    if (S.ln) af.push(`loudnorm=I=${S.ln}:TP=-1.5:LRA=11`);
+    if (+S.fin) af.push(`afade=t=in:d=${S.fin}`);
+    if (+S.fout) { if (nd > +S.fout) af.push(`afade=t=out:st=${r2(nd - S.fout)}:d=${S.fout}`); else warn.push('Fade-out needs the length.'); }
+    const vf = [];
+    if (keepVideo && sp !== 1) vf.push(`setpts=PTS/${sp}`);
+    if (keepVideo && (+S.fin || +S.fout)) {
+      if (+S.fin) vf.push(`fade=t=in:d=${S.fin}`);
+      if (+S.fout && nd > +S.fout) vf.push(`fade=t=out:st=${r2(nd - S.fout)}:d=${S.fout}`);
+    }
+    if (vf.length) a.push([`-vf "${vf.join(',')}"`, vf.map(f => f.startsWith('setpts') ? `setpts squeezes the timestamps so the picture plays ${sp}× as fast` : 'fade blends the picture from or to black').join('; ') + '.']);
+    if (af.length && !mute) a.push([`-af "${af.join(',')}"`, af.map(f => f.startsWith('atempo') ? 'atempo changes speed and keeps pitch'
+      : f.startsWith('asetrate') ? 'asetrate plays the samples faster or slower, so pitch moves too (48000 assumes a 48 kHz source; use 44100 if yours is); aresample brings it back to 48 kHz'
+      : f.startsWith('aresample') ? '' : f.startsWith('volume') ? `volume adds ${S.db} dB` : f.startsWith('loudnorm') ? `loudnorm evens out loudness to ${S.ln} LUFS with peaks under −1.5 dB`
+      : f.includes('t=in') ? 'afade fades the sound in' : 'afade fades it out at the new end').filter(Boolean).join('; ') + '.']);
+    if (keepVideo) a.push(vf.length ? ['-c:v libx264 -crf 20 -preset medium', 'Re-encode the picture with H.264.'] : ['-c:v copy', 'Picture unchanged, so it is copied.']);
+    else if (vid) a.push(['-vn', 'Drop the picture: audio file out.']);
+    if (mute) a.push(['-an', 'Remove the sound.']);
+    else a.push(fmt === 'wav' ? ['-c:a pcm_s16le', 'Uncompressed WAV.'] : fmt === 'mp3' ? ['-c:a libmp3lame -q:a 2', 'MP3 at high VBR quality.'] : af.length ? ['-c:a aac -b:a 192k', 'AAC audio.'] : ['-c:a copy', 'Sound unchanged, so it is copied.']);
+    if (fmt === 'mp4' || fmt === 'm4a') a.push(['-movflags +faststart', 'Index at the front for quick playback.']);
+    a.push([q((S.o || 'output') + '.' + fmt), 'The output file.']);
+    if (!vf.length && !af.length && !mute) warn.push('Nothing changes yet: pick a speed, volume or fade.');
+    const max = Math.max(d, nd);
+    const A = mute ? [['xa', 0, nd, 'no sound']] : [['a', 0, nd, 'audio' + (S.ln ? ' · ' + S.ln + ' LUFS' : '')]];
+    if (+S.fin && !mute) A.push(['x', 0, +S.fin, 'in']);
+    if (+S.fout && !mute) A.push(['x', nd - S.fout, nd, 'out']);
+    return {
+      head: sp === 1 ? 'Same speed' : `${sp}× speed: ${fmtT(d)} → ${fmtT(nd)}`,
+      sum: sp === 1 ? 'Volume and fades only.' : sp > 1 ? `Plays ${sp}× faster.` : `Plays at ${sp * 100}% speed.`,
+      vis: lanes([['Before', [[vid ? 'v' : 'a', 0, d, fmtT(d)]]], ['After', [[vid && keepVideo ? 'v' : 'a', 0, nd, fmtT(nd)]]], ['Sound', A]], max),
+      warn, cmds: [a]
+    };
+  }
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watermark</title>
+<meta name="claude:search" content="FFmpeg command builder to put a logo image or a line of text over a video, in a corner or the centre, with size, margin, opacity and an optional time window. A frame preview shows where the watermark lands.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+<style>
+.wm{position:absolute;display:flex;align-items:center;justify-content:center;font-weight:600;line-height:1;white-space:nowrap}
+.logo{background:#ff3b30;color:#fff;border-radius:6px;aspect-ratio:5/2;font-size:3cqw}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Watermark</h1>
+<p>Put a logo or a line of text over a video.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Input</legend>
+<div class="file"><label>Video<input id="i" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*" data-to="i"></button></div>
+<label>Video width (px)<input id="vw" type="number" value="640"></label>
+</fieldset>
+
+<fieldset><legend>Watermark</legend>
+<div class="seg" data-k="kind" data-o="image:Logo image|text:Text" data-v="image"></div>
+<div data-show="kind=image" style="display:grid;gap:12px">
+<div class="file"><label>Logo (PNG with transparency works best)<input id="logo" value="logo.png"></label><button type="button" class="pick">Pick<input type="file" accept="image/*" data-to="logo"></button></div>
+<label>Logo width (px)<input id="lw" type="number" min="8" value="120"></label>
+</div>
+<div data-show="kind=text" style="display:grid;gap:12px">
+<label>Text<input id="txt" value="© My Channel"></label>
+<div class="row">
+<label>Size (px)<input id="fs" type="number" min="6" value="28"></label>
+<label>Colour<input id="fc" type="color" value="#ffffff"></label>
+<label>Box behind<select id="box"><option value="no">No</option><option value="yes">Yes</option></select></label>
+</div>
+<label>Font file (optional)<input id="ff" placeholder="C\:/Windows/Fonts/arial.ttf"></label>
+</div>
+<div class="seg" data-k="pos" data-o="tl:Top left|tr:Top right|bl:Bottom left|br:Bottom right|c:Centre" data-v="br"></div>
+<div class="row">
+<label>Margin (px)<input id="m" type="number" min="0" value="20"></label>
+<label>Opacity (0–1)<input id="op" type="number" min="0" max="1" step="0.1" value="0.8"></label>
+<label>Show from (s)<input id="from" placeholder="start"></label>
+<label>Until (s)<input id="until" placeholder="end"></label>
+</div>
+</fieldset>
+
+<fieldset><legend>Output</legend>
+<div class="row">
+<label>Quality CRF<input id="crf" type="number" value="20"></label>
+<label>Output name<input id="o" value="watermarked"></label>
+</div>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Watermark tips</h2>
+<div class="cols">
+<div><h3>Logo size</h3><p>About a tenth of the video width reads well without getting in the way: 128 px on 1280, 192 px on 1920.</p></div>
+<div><h3>Fonts</h3><p>Without a font file, ffmpeg asks fontconfig for a default. On Windows, give a font file and escape the colon: <code>C\:/Windows/Fonts/arial.ttf</code>.</p></div>
+<div><h3>Moving text</h3><p>Use an expression for x, such as <code>x=w-mod(t*100\,w+tw)</code>, to scroll text right to left.</p></div>
+<div><h3>Timestamps</h3><p>Remove <code>expansion=none</code> and use text <code>%{pts\:hms}</code> to burn in the running time.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, sec, esc, hex} = FF;
+const XY = {tl: ['M', 'M'], tr: ['W-w-M', 'M'], bl: ['M', 'H-h-M'], br: ['W-w-M', 'H-h-M'], c: ['(W-w)/2', '(H-h)/2']};
+const TXY = {tl: ['M', 'M'], tr: ['w-tw-M', 'M'], bl: ['M', 'h-th-M'], br: ['w-tw-M', 'h-th-M'], c: ['(w-tw)/2', '(h-th)/2']};
+const dtext = s => s.replace(/\\/g, '/').replace(/'/g, '’').replace(/"/g, '”').replace(/:/g, '\\:');
+FF.init({
+  key: 'watermark',
+  keep: ['i', 'vw'],
+  presets: [
+    ['Logo bottom right', {kind: 'image', pos: 'br', op: '0.8', lw: '120'}],
+    ['Faint centre logo', {kind: 'image', pos: 'c', op: '0.25', lw: '300'}],
+    ['Text credit', {kind: 'text', pos: 'bl', txt: '© My Channel', fs: '28', box: 'no'}],
+    ['Label for the first 5 s', {kind: 'text', pos: 'tl', txt: 'Draft', box: 'yes', from: '0', until: '5'}]],
+  build(S) {
+    const a = [], warn = [], M = +S.m || 0, op = Math.min(1, Math.max(0, +S.op));
+    const A = sec(S.from), B = sec(S.until), timed = isFinite(A) || isFinite(B);
+    const en = timed ? `:enable='between(t,${isFinite(A) ? A : 0},${isFinite(B) ? B : 1e9})'` : '';
+    a.push(['-i ' + q(S.i), 'Input 0: the video.']);
+    if (S.kind === 'image') {
+      a.push(['-i ' + q(S.logo), 'Input 1: the logo.']);
+      const [x, y] = XY[S.pos].map(e => e.replace(/M/g, M));
+      a.push([`-filter_complex "[1:v]scale=${S.lw}:-1,format=rgba,colorchannelmixer=aa=${op}[l];[0:v][l]overlay=${x}:${y}${en}"`,
+        `Resize the logo to ${S.lw} px wide and set its opacity to ${op}, then overlay it at x=${x}, y=${y} (W/H are the video size, w/h the logo's)` + (timed ? ', only between the given times.' : '.')]);
+    } else {
+      const [x, y] = TXY[S.pos].map(e => e.replace(/M/g, M));
+      const parts = [S.ff.trim() ? `fontfile='${S.ff.trim()}'` : '', `text='${dtext(S.txt)}'`, 'expansion=none', `fontsize=${S.fs}`, `fontcolor=${hex(S.fc)}@${op}`,
+        `x=${x}`, `y=${y}`, S.box === 'yes' ? `box=1:boxcolor=black@${Math.min(1, op * 0.6).toFixed(2)}:boxborderw=10` : `shadowcolor=black@0.6:shadowx=2:shadowy=2`].filter(Boolean);
+      a.push([`-vf "drawtext=${parts.join(':')}${en}"`, `Draw the text at x=${x}, y=${y} (w/h are the video size, tw/th the text's). Colons are escaped with a backslash; expansion=none prints % signs as they are.` + (timed ? ' Shown only between the given times.' : '')]);
+    }
+    a.push([`-c:v libx264 -crf ${S.crf || 20} -preset medium`, 'The picture changes, so it is re-encoded with H.264.'], ['-c:a copy', 'Keep the sound as it is.'],
+      ['-movflags +faststart', 'Index at the front for quick playback.'], [q((S.o || 'watermarked') + '.mp4'), 'The output video.']);
+    const vw = +S.vw || 640, pct = v => v / vw * 100 + '%';
+    const pos = {tl: `left:${pct(M)};top:${pct(M)}`, tr: `right:${pct(M)};top:${pct(M)}`, bl: `left:${pct(M)};bottom:${pct(M)}`,
+      br: `right:${pct(M)};bottom:${pct(M)}`, c: 'left:50%;top:50%;transform:translate(-50%,-50%)'}[S.pos];
+    const el = S.kind === 'image'
+      ? `<div class="wm logo" style="${pos};width:${pct(+S.lw)};opacity:${op}">${esc(S.logo)}</div>`
+      : `<div class="wm" style="${pos};font-size:${+S.fs / vw * 100}cqw;color:${S.fc};opacity:${op};${S.box === 'yes' ? 'background:#0009;padding:1cqw' : 'text-shadow:2px 2px 0 #0009'}">${esc(S.txt)}</div>`;
+    return {
+      head: S.kind === 'image' ? 'Logo overlay' : 'Text overlay',
+      sum: (timed ? `Visible from ${isFinite(A) ? A : 0} s to ${isFinite(B) ? B + ' s' : 'the end'}.` : 'Visible the whole time.') + ` Preview assumes a ${vw} px wide video.`,
+      vis: `<div class="frame">${el}</div>`, warn, cmds: [a]
+    };
+  }
+});
+}
+</script>
+</body>
+</html>

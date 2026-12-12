@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GIF maker</title>
+<meta name="claude:search" content="FFmpeg command builder that turns part of a video into a good-looking animated GIF or animated WebP using a generated colour palette, with frame rate, width, colours, dithering and looping options, and a rough size estimate.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>GIF maker</h1>
+<p>Turn a few seconds of video into a sharp animated GIF or a smaller animated WebP.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Input</legend>
+<div class="file"><label>Video<input id="i" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*" data-to="i" data-dur="d"></button></div>
+<div class="row">
+<label>Video length (s)<input id="d" inputmode="decimal" value="10"></label>
+<label>Start<input id="ss" value="0:02"></label>
+<label>Length (s)<input id="t" type="number" min="0.5" step="0.5" value="3"></label>
+</div>
+</fieldset>
+
+<fieldset><legend>Animation</legend>
+<div class="seg" data-k="kind" data-o="gif:GIF|webp:Animated WebP" data-v="gif"></div>
+<div class="row">
+<label>Frames per second<input id="fps" type="number" min="1" max="50" value="12"></label>
+<label>Width (px)<input id="w" type="number" min="16" step="10" value="480"></label>
+<label>Loop<select id="loop"><option value="0">Forever</option><option value="-1">Play once</option><option value="3">3 times</option></select></label>
+</div>
+<div class="row" data-show="kind=gif">
+<label>Colours<select id="col"><option>256</option><option>128</option><option>64</option><option>32</option></select></label>
+<label>Dithering<select id="dith"><option value="sierra2_4a">Sierra (smooth)</option><option value="bayer:bayer_scale=3">Bayer (pattern, smaller)</option><option value="floyd_steinberg">Floyd–Steinberg</option><option value="none">None (flat, smallest)</option></select></label>
+</div>
+<label data-show="kind=webp">Quality<input id="qv" type="number" min="0" max="100" value="75"></label>
+<label>Output name<input id="o" value="clip"></label>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Smaller, better GIFs</h2>
+<div class="cols">
+<div><h3>Why a palette</h3><p>GIF holds 256 colours. <code>palettegen</code> picks the best 256 for this clip instead of a generic set, which removes most banding.</p></div>
+<div><h3>Biggest savings</h3><p>Width and frame rate matter most: 480 px at 12 fps is a good start. Halving the width cuts the size to about a quarter.</p></div>
+<div><h3>WebP is smaller</h3><p>Animated WebP is often a third the size with full colour, and works in all modern browsers and most chat apps.</p></div>
+<div><h3>Crop first</h3><p>Add <code>crop=480:270:100:50,</code> at the start of the filter to keep just the interesting part.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, sec, fmtT, r2, lanes} = FF;
+FF.init({
+  key: 'gif',
+  keep: ['i', 'd', 'ss', 't'],
+  presets: [
+    ['Chat reaction', {kind: 'gif', fps: '12', w: '360', col: '128'}],
+    ['Sharp demo', {kind: 'gif', fps: '15', w: '640', col: '256', dith: 'sierra2_4a'}],
+    ['Tiny loop', {kind: 'gif', fps: '10', w: '240', col: '64', dith: 'bayer:bayer_scale=3'}],
+    ['Animated WebP', {kind: 'webp', fps: '15', w: '480', qv: '75'}]],
+  build(S) {
+    const a = [], warn = [], gif = S.kind === 'gif', t = +S.t || 3, A = sec(S.ss) || 0, d = sec(S.d);
+    const fps = +S.fps || 12, w = +S.w || 480, frames = Math.round(t * fps);
+    a.push(['-ss ' + (S.ss.trim() || '0'), 'Jump to the start.'], ['-t ' + t, `Read ${t} s.`], ['-i ' + q(S.i), 'The input video.']);
+    const base = `fps=${fps},scale=${w}:-1:flags=lanczos`;
+    if (gif) {
+      a.push([`-vf "${base},split[s0][s1];[s0]palettegen=max_colors=${S.col}:stats_mode=diff[p];[s1][p]paletteuse=dither=${S.dith}"`,
+        `Drop to ${fps} fps and ${w} px wide (lanczos keeps it sharp), then split: one copy builds a ${S.col}-colour palette tuned to this clip, the other is drawn with it using ${S.dith.split(':')[0]} dithering.`]);
+    } else {
+      a.push([`-vf "${base}"`, `Drop to ${fps} fps and ${w} px wide.`]);
+      a.push([`-c:v libwebp -quality ${S.qv} -lossless 0`, `Lossy WebP at quality ${S.qv}.`]);
+    }
+    a.push([`-loop ${S.loop}`, S.loop === '0' ? 'Loop forever.' : S.loop === '-1' ? 'Play once.' : `Play ${+S.loop + 1} times in total.`]);
+    if (!gif) a.push(['-an', 'No sound.']);
+    a.push([q((S.o || 'clip') + '.' + S.kind), 'The output animation.']);
+    const h = w * 9 / 16, bpp = gif ? {256: .8, 128: .7, 64: .55, 32: .45}[S.col] * (S.dith === 'none' ? .6 : 1) : .3;
+    const est = w * h * frames * bpp / 8 / 1024 / 1024;
+    const ticks = [];
+    for (let k = 0; k < Math.min(frames, 60); k++) ticks.push(['tick', A + k / fps, 0, '']);
+    if (t > 8) warn.push('Long GIFs get big fast. Consider a video or WebP instead.');
+    return {
+      head: `${frames} frames, about ${est < 1 ? Math.round(est * 1024) + ' KB' : r2(est) + ' MB'}`,
+      sum: `${t} s at ${fps} fps, ${w} px wide. Size is a rough guess for a 16:9 clip; busy footage comes out bigger.`,
+      vis: lanes([['Video', [['cut', 0, A, ''], ['v', A, A + t, 'clip ' + fmtT(t)], ['cut', A + t, d, '']]], ['Frames', [['x', A, A + t, ''], ...ticks]]], d),
+      warn, cmds: [a]
+    };
+  }
+});
+}
+</script>
+</body>
+</html>

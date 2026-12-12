@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge audio and video</title>
+<meta name="claude:search" content="FFmpeg command builder that puts an audio track on a video or still image so both end together: follow the audio, the video, the shorter one or an exact length. A timeline shows what gets cut, looped, frozen or padded with silence.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Merge audio and video</h1>
+<p>Put an audio track on a video or still image and make both end at the same time.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Inputs</legend>
+<div class="file"><label>Video or image<input id="v" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*,image/*" data-to="v" data-dur="vd" data-kind="vt"></button></div>
+<div class="seg" data-k="vt" data-o="video:Video|image:Still image" data-v="video"></div>
+<div class="file"><label>Audio<input id="a" value="audio.mp3"></label><button type="button" class="pick">Pick<input type="file" accept="audio/*,video/*" data-to="a" data-dur="ad"></button></div>
+<div class="row">
+<label data-show="vt=video">Video length (s)<input id="vd" inputmode="decimal" value="10"></label>
+<label>Audio length (s)<input id="ad" inputmode="decimal" value="14"></label>
+</div>
+<p class="note">Picking a file fills in its name and length. Lengths only drive the timeline and fade-out.</p>
+</fieldset>
+
+<fieldset><legend>Output length</legend>
+<div class="seg" data-k="len" data-o="audio:Match audio|video:Match video:vt=image|shortest:Shorter one:vt=image|exact:Exact length" data-v="audio"></div>
+<label data-show="len=exact">Exact length (s or mm:ss)<input id="t" value="0:12"></label>
+<label data-show="len=audio,exact&vt=video">If the video is shorter<select id="ext"><option value="loop">Loop the video</option><option value="freeze">Freeze the last frame</option><option value="none">Let the picture stop</option></select></label>
+</fieldset>
+
+<fieldset><legend>Audio</legend>
+<div class="seg" data-k="orig" data-o="replace:Replace original audio|mix:Mix with original:vt=image" data-v="replace"></div>
+<div class="row">
+<label>New track volume<input id="vol" type="number" step="0.1" min="0" value="1"></label>
+<label>Delay start (s)<input id="off" type="number" step="0.1" min="0" value="0"></label>
+<label>Fade in (s)<input id="fin" type="number" step="0.5" min="0" value="0"></label>
+<label>Fade out (s)<input id="fout" type="number" step="0.5" min="0" value="0"></label>
+</div>
+</fieldset>
+
+<fieldset><legend>Encoding</legend>
+<div class="row">
+<label>Container<select id="fmt"><option>mp4</option><option>mkv</option><option>mov</option><option>webm</option></select></label>
+<label>Output name<input id="o" value="merged"></label>
+<label>Video codec<select id="vc"><option value="copy">Copy (fast, no quality loss)</option><option value="h264">H.264</option><option value="h265">H.265</option></select></label>
+<label>Quality CRF<input id="crf" type="number" min="0" max="51" value="20"></label>
+<label>Audio codec<select id="ac"><option value="aac">AAC</option><option value="copy">Copy</option><option value="mp3">MP3</option><option value="opus">Opus</option></select></label>
+<label>Audio bitrate<select id="ab"><option>128k</option><option selected>192k</option><option>256k</option><option>320k</option></select></label>
+</div>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Getting the lengths to match</h2>
+<div class="cols">
+<div><h3>Copy cuts on keyframes</h3><p>With video copy, <code>-shortest</code> or <code>-t</code> can end a few seconds late. Choose H.264 when the end must be frame-exact.</p></div>
+<div><h3>Ending runs long</h3><p>If <code>-shortest</code> overshoots, add <code>-fflags +shortest -max_interleave_delta 100M</code> before the output name.</p></div>
+<div><h3>Looping re-encodes</h3><p><code>-stream_loop -1</code> with <code>-c:v copy</code> never stops, so looping always uses H.264.</p></div>
+<div><h3>Audio won't copy</h3><p>Volume, fades, padding and mixing need the audio re-encoded. AAC plays everywhere.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, sec, fmtT, r2, lanes} = FF;
+FF.init({
+  key: 'merge',
+  keep: ['a', 'vd', 'ad'],
+  presets: [
+    ['Replace the audio', {vt: 'video', len: 'video', orig: 'replace', vc: 'copy'}],
+    ['Song with a cover image', {v: 'cover.jpg', vt: 'image', len: 'audio', vc: 'h264'}],
+    ['Music under a voice-over', {vt: 'video', len: 'video', orig: 'mix', vol: '0.3', fin: '2', fout: '3'}],
+    ['Loop clip to the song', {vt: 'video', len: 'audio', ext: 'loop', vc: 'h264'}]],
+  build(S) {
+    const img = S.vt === 'image', mix = S.orig === 'mix' && !img, webm = S.fmt === 'webm';
+    let len = S.len; if (img && (len === 'video' || len === 'shortest')) len = 'audio';
+    const off = +S.off || 0, vol = +S.vol, fin = +S.fin || 0, fout = +S.fout || 0;
+    const vd = img ? Infinity : sec(S.vd), ae = sec(S.ad) + off;
+    const out = len === 'audio' ? ae : len === 'video' ? vd : len === 'exact' ? sec(S.t) : Math.min(vd, ae);
+    const extend = (len === 'audio' || len === 'exact') && !img;
+    const loop = extend && S.ext === 'loop';
+    const warn = [], a = [];
+    if (img) a.push(['-loop 1', 'Repeat the still image as an endless video stream.']);
+    else if (loop) a.push(['-stream_loop -1', 'Loop the video input forever; the length rule below cuts it.']);
+    a.push(['-i ' + q(S.v), 'Input 0: the picture.']);
+    if (off > 0) a.push(['-itsoffset ' + off, `Start the next input ${off} s later.`]);
+    a.push(['-i ' + q(S.a), 'Input 1: the new audio.']);
+    const pre = [], post = [];
+    if (vol !== 1 && !isNaN(vol)) pre.push(`volume=${vol}`);
+    if (fin > 0) pre.push(`afade=t=in:st=${off}:d=${fin}`);
+    if (len === 'video' || len === 'exact') post.push('apad');
+    if (fout > 0) {
+      if (isFinite(out) && out > fout) post.push(`afade=t=out:st=${r2(out - fout)}:d=${fout}`);
+      else warn.push('Fade-out needs a known output length: fill in the lengths.');
+    }
+    let af = false;
+    if (mix) {
+      const m = pre.length ? `[1:a]${pre.join(',')}[m];[0:a][m]` : '[0:a][1:a]';
+      a.push([`-filter_complex "${m}amix=inputs=2:duration=longest:normalize=0${post.length ? ',' + post.join(',') : ''}[a]"`,
+        'Mix the original sound with the new track' + (post.includes('apad') ? ', then pad with silence' : '') + '.']);
+      af = true;
+    } else if (pre.length || post.length) {
+      const all = [...pre, ...post];
+      a.push([`-af "${all.join(',')}"`, all.map(f => f === 'apad' ? 'apad pads the end with silence so the audio never runs out first'
+        : f.startsWith('volume') ? 'volume changes loudness' : f.includes('t=in') ? 'afade fades in' : 'afade fades out before the end').join('; ') + '.']);
+      af = true;
+    }
+    const vf = [];
+    if (extend && S.ext === 'freeze') vf.push('tpad=stop_mode=clone:stop=-1');
+    if (img) vf.push('scale=trunc(iw/2)*2:trunc(ih/2)*2');
+    if (vf.length) a.push([`-vf "${vf.join(',')}"`, vf.map(f => f.startsWith('tpad')
+      ? 'tpad repeats the last frame for as long as needed' : 'scale rounds the image to even sizes, which H.264 needs').join('; ') + '.']);
+    a.push(['-map 0:v:0', 'Take the video from input 0.']);
+    a.push([mix ? '-map "[a]"' : '-map 1:a:0', mix ? 'Take the mixed audio.' : 'Take the audio from input 1 and drop the original sound.']);
+    let vc = S.vc;
+    if (webm) vc = 'vp9';
+    else if (vc === 'copy' && (vf.length || img || loop)) { vc = 'h264'; warn.push('Video is re-encoded with H.264: loops, filters and still images cannot be copied.'); }
+    const crf = S.crf || 20;
+    if (vc === 'copy') a.push(['-c:v copy', 'Copy the video as it is: fast, no quality loss.']);
+    else if (vc === 'h264') a.push([`-c:v libx264 -crf ${crf} -preset medium` + (img ? ' -tune stillimage' : ''), `Encode H.264; CRF ${crf} sets quality (lower is better, 18–23 is typical).`]);
+    else if (vc === 'h265') a.push([`-c:v libx265 -crf ${crf} -preset medium` + (S.fmt === 'mp4' || S.fmt === 'mov' ? ' -tag:v hvc1' : ''), 'Encode H.265, about half the size of H.264.']);
+    else a.push([`-c:v libvpx-vp9 -crf ${Math.min(63, +crf + 12)} -b:v 0`, 'WebM needs VP9 video.']);
+    if (vc !== 'copy') a.push(['-pix_fmt yuv420p', 'Use the pixel format every player supports.']);
+    let ac = S.ac;
+    if (webm) ac = 'opus';
+    else if (ac === 'copy' && af) { ac = 'aac'; warn.push('Audio is re-encoded: volume, fades, padding and mixing cannot be copied.'); }
+    if (ac === 'copy') a.push(['-c:a copy', 'Copy the audio as it is.']);
+    else a.push([`-c:a ${{aac: 'aac', mp3: 'libmp3lame', opus: 'libopus'}[ac]} -b:a ${S.ab}`, `Encode ${ac.toUpperCase()} audio at ${S.ab}.`]);
+    if (len === 'exact') a.push(['-t ' + S.t.trim(), `Stop the output at ${S.t.trim()}.`]);
+    else a.push(['-shortest', len === 'audio' ? 'Stop when the audio ends.' : len === 'video' ? 'Stop when the video ends (the padded audio is endless).' : 'Stop when the shorter input ends.']);
+    if (S.fmt === 'mp4' || S.fmt === 'mov') a.push(['-movflags +faststart', 'Put the index at the front so it plays while downloading.']);
+    a.push([q((S.o || 'merged') + '.' + S.fmt), 'The output file.']);
+
+    const max = Math.max(...[vd, ae, out].filter(isFinite), 1), fo = isFinite(out) ? out : max;
+    let V;
+    if (img) V = [['x', 0, fo, 'still image, repeated']];
+    else {
+      V = [['v', 0, Math.min(vd, fo), 'video']];
+      if (out > vd) V.push(extend && S.ext !== 'none' ? ['x', vd, out, S.ext === 'loop' ? 'loops' : 'last frame held'] : ['xa', vd, out, 'picture stops']);
+      if (out < vd) V.push(['cut', out, vd, 'cut']);
+    }
+    const A = [['xa', 0, off, 'silence'], ['a', off, Math.min(ae, fo), 'audio']];
+    if (out > ae) A.push(['xa', ae, out, 'silence']);
+    if (out < ae) A.push(['cut', Math.max(out, off), ae, 'cut']);
+    const L = {audio: 'Output follows the audio', video: 'Output follows the video', shortest: 'Output ends with the shorter input', exact: 'Output is cut to an exact length'};
+    return {
+      head: L[len],
+      sum: isFinite(out) ? `${fmtT(out)} long. Picture ${img ? 'is a still image' : fmtT(vd)}, audio ${fmtT(ae)}${off ? ' incl. delay' : ''}.` : 'Fill in the lengths to see the timeline.',
+      vis: lanes([['Picture', V], ['Audio', A], ['Output', isFinite(out) ? [['o', 0, out, fmtT(out)]] : []]], max, out),
+      warn, cmds: [a]
+    };
+  }
+});
+}
+</script>
+</body>
+</html>

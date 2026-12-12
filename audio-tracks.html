@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio tracks</title>
+<meta name="claude:search" content="FFmpeg command builder for audio tracks in a video: add extra language or commentary tracks, set the default track and language, remove tracks, and change channels: stereo to mono, 5.1 to stereo, swap left and right. Shows the track list before and after.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Audio tracks</h1>
+<p>Add, label, remove or remix the audio tracks of a video, without touching the picture.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Input</legend>
+<div class="file"><label>Video<input id="i" value="video.mp4"></label><button type="button" class="pick">Pick<input type="file" accept="video/*" data-to="i"></button></div>
+<label>Audio tracks it already has<input id="n0" type="number" min="0" value="1"></label>
+</fieldset>
+
+<fieldset><legend>Task</legend>
+<div class="seg" data-k="m" data-o="add:Add tracks|def:Set default|rm:Remove tracks|mix:Change channels" data-v="add"></div>
+<div data-show="m=add" style="display:grid;gap:12px">
+<label>New tracks: file | language | name<textarea id="tracks" rows="3">commentary.m4a | eng | Commentary</textarea></label>
+<button type="button" class="pick">Add files<input type="file" accept="audio/*" multiple data-list="tracks"></button>
+<div class="row">
+<label>Default track<input id="dk" type="number" min="1" value="1"></label>
+<label>New track codec<select id="ac"><option value="aac">AAC 192k</option><option value="copy">Copy</option></select></label>
+</div>
+<p class="note">Tracks are numbered in the output: the existing ones first, then the new ones.</p>
+</div>
+<div data-show="m=def" class="row">
+<label>Make track number default<input id="dn" type="number" min="1" value="2"></label>
+<label>Set its language (optional)<input id="dl" placeholder="eng"></label>
+</div>
+<label data-show="m=rm">Remove track numbers (comma separated)<input id="rmn" value="2"></label>
+<div data-show="m=mix" class="row">
+<label>Change<select id="ch"><option value="mono">Stereo → mono</option><option value="stereo">5.1 → stereo</option><option value="dual">Mono → stereo</option><option value="swap">Swap left and right</option><option value="left">Left on both sides</option><option value="right">Right on both sides</option></select></label>
+<label>Track number<input id="mn" type="number" min="1" value="1"></label>
+</div>
+<div class="row">
+<label>Output name<input id="o" value="tracks"></label>
+<label>Container<select id="fmt"><option>mkv</option><option>mp4</option><option>mov</option></select></label>
+</div>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>Track details</h2>
+<div class="cols">
+<div><h3>Count existing tracks</h3><p><code>ffprobe -v error -select_streams a -show_entries stream=index:stream_tags=language,title -of compact video.mkv</code></p></div>
+<div><h3>Language codes</h3><p>Use three-letter ISO 639-2 codes: eng, spa, fra, deu, tur, jpn. Players show them in the audio menu.</p></div>
+<div><h3>Different length tracks</h3><p>An added track that is longer than the video makes the file longer. Trim it first with the Clip cutter, or add <code>-shortest</code>.</p></div>
+<div><h3>MP4 and default tracks</h3><p>Some players ignore the default flag in MP4 and play the first track. Put the main language first, or use MKV.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, chips} = FF;
+const PAN = {mono: ['-ac 1', 'Mix both channels down to one.'], stereo: ['-ac 2', 'Downmix 5.1 to stereo with the standard matrix.'],
+  dual: ['-ac 2', 'Copy the mono channel to both sides.'],
+  swap: ['pan=stereo|c0=c1|c1=c0', 'Left plays right and right plays left.'], left: ['pan=stereo|c0=c0|c1=c0', 'Left channel on both sides.'], right: ['pan=stereo|c0=c1|c1=c1', 'Right channel on both sides.']};
+FF.init({
+  key: 'tracks',
+  keep: ['i', 'n0'],
+  presets: [
+    ['Add a commentary track', {m: 'add', tracks: 'commentary.m4a | eng | Commentary', dk: '1'}],
+    ['Make track 2 default', {m: 'def', dn: '2'}],
+    ['Remove track 2', {m: 'rm', rmn: '2'}],
+    ['Stereo to mono', {m: 'mix', ch: 'mono'}]],
+  build(S) {
+    const a = [], warn = [], n0 = Math.max(0, +S.n0 || 0), m = S.m;
+    a.push(['-i ' + q(S.i), 'Input 0: the video.']);
+    let rows = Array.from({length: n0}, (_, k) => ({t: 'Audio ' + (k + 1)}));
+    const outRows = rows.map(r => ({...r}));
+    if (m === 'add') {
+      const list = S.tracks.split('\n').map(l => l.split('|').map(x => x.trim())).filter(p => p[0]);
+      list.forEach((p, k) => a.push(['-i ' + q(p[0]), `Input ${k + 1}: new track.`]));
+      a.push(['-map 0', 'Keep everything from the video.']);
+      list.forEach((p, k) => a.push([`-map ${k + 1}:a:0`, `Add ${p[0]}.`]));
+      a.push(['-c copy', 'Copy all existing streams untouched.']);
+      list.forEach((p, k) => {
+        const i = n0 + k;
+        if (S.ac === 'aac') a.push([`-c:a:${i} aac -b:a:${i} 192k`, `Encode new track ${i + 1} as AAC.`]);
+        if (p[1]) a.push([`-metadata:s:a:${i} language=${p[1]}`, `Track ${i + 1} language.`]);
+        if (p[2]) a.push([`-metadata:s:a:${i} title=${q(p[2])}`, `Track ${i + 1} name.`]);
+        outRows.push({t: p[2] || p[0], l: p[1], nw: 1});
+      });
+      const dk = Math.max(1, +S.dk || 1) - 1;
+      a.push(['-disposition:a 0', 'Clear the default flag on all audio tracks…'], [`-disposition:a:${dk} default`, `…then set it on track ${dk + 1}.`]);
+      outRows.forEach((r, k) => r.d = k === dk);
+      if (dk >= outRows.length) warn.push('The default track number is higher than the number of tracks.');
+    } else if (m === 'def') {
+      const dn = Math.max(1, +S.dn || 1) - 1;
+      a.push(['-map 0', 'Keep every stream.'], ['-c copy', 'Copy everything; only the labels change.']);
+      a.push(['-disposition:a 0', 'Clear the default flag on all audio tracks…'], [`-disposition:a:${dn} default`, `…then set it on track ${dn + 1}.`]);
+      if (S.dl.trim()) a.push([`-metadata:s:a:${dn} language=${S.dl.trim()}`, `Label track ${dn + 1} as ${S.dl.trim()}.`]);
+      outRows.forEach((r, k) => { r.d = k === dn; if (k === dn && S.dl.trim()) r.l = S.dl.trim(); });
+      if (dn >= n0) warn.push('That track number is higher than the number of tracks.');
+    } else if (m === 'rm') {
+      const rm = S.rmn.split(',').map(x => parseInt(x) - 1).filter(x => x >= 0);
+      a.push(['-map 0', 'Take every stream…']);
+      rm.forEach(k => a.push([`-map -0:a:${k}`, `…except audio track ${k + 1}.`]));
+      a.push(['-c copy', 'Copy everything else untouched.']);
+      outRows.forEach((r, k) => r.x = rm.includes(k));
+    } else {
+      const k = Math.max(1, +S.mn || 1) - 1, [f, w] = PAN[S.ch];
+      a.push(['-map 0', 'Keep every stream.'], ['-c copy', 'Copy everything untouched…']);
+      a.push([`-c:a:${k} aac -b:a:${k} 192k`, `…except track ${k + 1}, which is re-encoded to change its channels.`]);
+      a.push(f.startsWith('-ac') ? [f.replace('-ac', `-ac:a:${k}`), w] : [`-filter:a:${k} "${f}"`, w]);
+      outRows.forEach((r, i) => { if (i === k) r.t += ' (' + S.ch + ')'; });
+    }
+    if (S.fmt !== 'mkv') a.push(['-c:s mov_text', 'MP4 stores text subtitles as mov_text (only matters if the file has any).'], ['-movflags +faststart', 'Index at the front for quick playback.']);
+    a.push([q((S.o || 'tracks') + '.' + S.fmt), 'The output file.']);
+    const lab = r => r.t + (r.l ? ' · ' + r.l : '') + (r.d ? ' · default' : '');
+    const T = {add: 'Add audio tracks', def: 'Change the default track', rm: 'Remove audio tracks', mix: 'Change channels'}[m];
+    return {
+      head: T,
+      sum: m === 'mix' ? 'Only the chosen track is re-encoded; picture and other tracks are copied.' : 'Nothing is re-encoded except new tracks set to AAC. Takes seconds.',
+      vis: '<p class="note">Before</p>' + chips([['Video', ''], ...rows.map(r => [r.t, ''])]) +
+        '<p class="note">After</p>' + chips([['Video', ''], ...outRows.map(r => [lab(r), r.x ? 'off' : r.nw || r.d ? 'on' : ''])]),
+      warn, cmds: [a]
+    };
+  }
+});
+}
+</script>
+</body>
+</html>

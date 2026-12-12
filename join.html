@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join videos</title>
+<meta name="claude:search" content="FFmpeg command builder to join several videos into one: without re-encoding when they share a format, resized to match when they don't, or with crossfade transitions. Shows the clip order and total length on a timeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/core.css">
+</head>
+<body>
+<header class="band"><div class="in">
+<a href="index.html">← All builders</a>
+<h1>Join videos</h1>
+<p>Put several clips one after another in a single file.</p>
+</div></header>
+
+<main class="band"><div class="in grid">
+<form id="f" autocomplete="off">
+<fieldset><legend>Clips, in order</legend>
+<label>One file per line: name | length in seconds<textarea id="files" rows="5">part1.mp4 | 6
+part2.mp4 | 4
+part3.mp4 | 5</textarea></label>
+<button type="button" class="pick">Add files<input type="file" accept="video/*" multiple data-list="files"></button>
+<p class="note">Lengths are only needed for crossfades and the timeline.</p>
+</fieldset>
+
+<fieldset><legend>Method</legend>
+<div class="seg" data-k="m" data-o="copy:Same format, no re-encode|filter:Different sizes, re-encode|xfade:Crossfade" data-v="copy"></div>
+<p class="note" data-show="m=copy">Only works when every clip has the same codec, size, frame rate and audio format, such as parts of one recording.</p>
+<div class="row" data-show="m=filter,xfade">
+<label>Width<input id="w" type="number" value="1280"></label>
+<label>Height<input id="h" type="number" value="720"></label>
+<label>Frame rate<input id="fps" type="number" value="30"></label>
+<label>Quality CRF<input id="crf" type="number" value="20"></label>
+</div>
+<div class="row" data-show="m=xfade">
+<label>Transition<select id="tr"><option>fade</option><option>dissolve</option><option>wipeleft</option><option>slideleft</option><option>circleopen</option><option>fadeblack</option><option>smoothleft</option></select></label>
+<label>Length (s)<input id="xf" type="number" step="0.25" min="0.1" value="1"></label>
+</div>
+<label data-show="m=filter,xfade">Audio<select id="aud"><option value="yes">Every clip has sound</option><option value="no">Drop the sound</option></select></label>
+</fieldset>
+
+<fieldset><legend>Output</legend>
+<div class="row">
+<label>Output name<input id="o" value="joined"></label>
+<label>Container<select id="fmt"><option>mp4</option><option>mkv</option><option>mov</option></select></label>
+</div>
+</fieldset>
+</form>
+<div class="out" id="out"></div>
+</div></main>
+
+<section class="band tips"><div class="in">
+<h2>When joining goes wrong</h2>
+<div class="cols">
+<div><h3>Glitches after a copy join</h3><p>Stutter, frozen frames or missing sound mean the clips differ. Compare them with <code>ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,sample_rate -of compact file.mp4</code>, then re-encode.</p></div>
+<div><h3>A clip has no sound</h3><p>The re-encode methods need sound in every clip. Give silent clips a track first: <code>-f lavfi -i anullsrc -shortest</code>.</p></div>
+<div><h3>Odd names</h3><p><code>-safe 0</code> lets the list hold full paths and names with spaces. A name with an apostrophe needs <code>'\''</code> inside the list.</p></div>
+<div><h3>Black bars</h3><p>Clips of another shape are fitted inside the size and padded. Set the size to the shape most clips use.</p></div>
+</div>
+</div></section>
+
+<script src="assets/core.js"></script>
+<script>
+{
+const {q, sec, fmtT, r2, lanes} = FF;
+FF.init({
+  key: 'join',
+  keep: ['files'],
+  presets: [
+    ['Parts of one recording', {m: 'copy'}],
+    ['Mixed phone clips', {m: 'filter', w: '1920', h: '1080', fps: '30'}],
+    ['Crossfade 1 s', {m: 'xfade', tr: 'fade', xf: '1'}],
+    ['Slideshow wipe', {m: 'xfade', tr: 'wipeleft', xf: '0.75'}]],
+  build(S) {
+    const list = S.files.split('\n').map(l => l.split('|')).filter(p => p[0].trim())
+      .map(([n, d]) => ({n: n.trim(), d: sec(d)}));
+    const warn = [], cmds = [], N = list.length;
+    if (N < 2) warn.push('Add at least two clips.');
+    const out = q((S.o || 'joined') + '.' + S.fmt), fast = S.fmt !== 'mkv' ? [['-movflags +faststart', 'Index at the front for quick playback.']] : [];
+    const xf = +S.xf || 1, aud = S.aud !== 'no';
+    let total = 0;
+    const segs = [];
+    if (S.m === 'copy') {
+      const names = list.map(c => c.n);
+      cmds.push({label: 'list.txt', why: 'Write the clip list the concat demuxer reads, one "file \'name\'" line per clip.', sh: {
+        bash: `printf "file '%s'\\n" ${names.map(q).join(' ')} > list.txt`,
+        ps: `@(${names.map(n => `"file '${n}'"`).join(', ')}) | Set-Content list.txt`,
+        cmd: `(for %f in (${names.map(q).join(' ')}) do @echo file '%~f') > list.txt`}});
+      cmds.push([['-f concat -safe 0', 'Read the input as a concat list; allow any file path.'], ['-i list.txt', 'The list from the step above.'],
+        ['-c copy', 'Copy streams as they are: fast, no quality loss.'], ...fast, [out, 'The joined file.']]);
+    } else {
+      const a = list.map((c, k) => ['-i ' + q(c.n), `Input ${k}.`]);
+      const W = S.w || 1280, Hh = S.h || 720, F = S.fps || 30;
+      const norm = list.map((c, k) => `[${k}:v]scale=${W}:${Hh}:force_original_aspect_ratio=decrease,pad=${W}:${Hh}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${F},format=yuv420p[v${k}]`);
+      const anorm = aud ? list.map((c, k) => `[${k}:a]aformat=sample_rates=48000:channel_layouts=stereo[a${k}]`) : [];
+      let g;
+      if (S.m === 'filter') {
+        g = [...norm, ...anorm, list.map((c, k) => `[v${k}]` + (aud ? `[a${k}]` : '')).join('') + `concat=n=${N}:v=1:a=${aud ? 1 : 0}[v]` + (aud ? '[a]' : '')];
+        a.push([`-filter_complex "${g.join(';')}"`, `Fit each clip into ${W}×${Hh} with black bars if needed, set ${F} fps` + (aud ? ' and 48 kHz stereo sound' : '') + ', then concat them in order.']);
+      } else {
+        if (list.some(c => !(c.d > xf))) warn.push('Crossfades need every clip length, each longer than the transition.');
+        let off = 0, vl = 'v0', al = 'a0';
+        const chain = [];
+        for (let k = 1; k < N; k++) {
+          off += (list[k - 1].d || 0) - xf;
+          const vo = k === N - 1 ? 'v' : 'vx' + k, ao = k === N - 1 ? 'a' : 'ax' + k;
+          chain.push(`[${vl}][v${k}]xfade=transition=${S.tr}:duration=${xf}:offset=${r2(off)}[${vo}]`);
+          if (aud) chain.push(`[${al}][a${k}]acrossfade=d=${xf}[${ao}]`);
+          vl = vo; al = ao;
+        }
+        g = [...norm, ...anorm, ...chain];
+        a.push([`-filter_complex "${g.join(';')}"`, `Fit each clip into ${W}×${Hh} at ${F} fps, then xfade each into the next (${S.tr}, ${xf} s). Each offset is when the next clip starts fading in` + (aud ? '; acrossfade blends the sound the same way.' : '.')]);
+      }
+      a.push(['-map "[v]"', 'Use the joined picture.']);
+      if (aud) a.push(['-map "[a]"', 'Use the joined sound.']);
+      a.push([`-c:v libx264 -crf ${S.crf || 20} -preset medium`, 'Encode H.264.']);
+      if (aud) a.push(['-c:a aac -b:a 192k', 'Encode AAC audio.']);
+      a.push(...fast, [out, 'The joined file.']);
+      cmds.push(a);
+    }
+    let t = 0;
+    list.forEach((c, k) => {
+      const d = isFinite(c.d) ? c.d : 5, s = S.m === 'xfade' && k ? t - xf : t;
+      const fade = S.m === 'xfade' && k ? xf : 0;
+      if (fade) segs.push(['x', s, s + fade, '']);
+      segs.push([k % 2 ? 'v2' : 'v', s + fade, s + d, c.n]);
+      t = s + d;
+    });
+    total = t;
+    const known = list.every(c => isFinite(c.d));
+    return {
+      head: `${N} clips → one file`,
+      sum: (known ? fmtT(total) + ' total. ' : '') + {copy: 'No re-encode: takes seconds.', filter: 'Re-encoded to one size and frame rate.', xfade: `${N - 1} ${S.tr} transitions of ${xf} s.`}[S.m],
+      vis: lanes([['Output', segs]], total),
+      warn, cmds
+    };
+  }
+});
+}
+</script>
+</body>
+</html>
