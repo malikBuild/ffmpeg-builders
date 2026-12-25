@@ -1,6 +1,6 @@
 # FFmpeg builders
 
-[![AI:X EXECUTE](https://img.shields.io/badge/AI-EXECUTE-grey?style=flat&logoSize=auto&labelColor=13171f)](https://0rwx.com)
+<a href="https://0rwx.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/ai-x-dark.svg"><img src="docs/ai-x-light.svg" height="48" alt="0rwx AI X: made by AI"></picture></a>
 
 Static pages that build FFmpeg commands. Pick a job, fill in a few fields,
 copy the command. Each page shows a preview (timeline, frame or track
