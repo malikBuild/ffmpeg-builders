@@ -1,5 +1,7 @@
 # FFmpeg builders
 
+[![AI:X EXECUTE](https://img.shields.io/badge/AI-EXECUTE-grey?style=flat&logoSize=auto&labelColor=13171f)](https://0rwx.com)
+
 Static pages that build FFmpeg commands. Pick a job, fill in a few fields,
 copy the command. Each page shows a preview (timeline, frame or track
 diagram), explains every flag, and writes the command for Bash, PowerShell
